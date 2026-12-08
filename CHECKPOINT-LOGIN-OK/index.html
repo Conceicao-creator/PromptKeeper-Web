@@ -913,15 +913,18 @@
   <div id="telaLogin" class="card-autenticacao">
     <h1>🔒 PromptKeeper Login</h1>
 
-  <input type="text" id="usuarioLogin" placeholder="Usuário">
-  <input type="password" id="senhaLogin" placeholder="Senha">    
+    <input type="text" id="usuarioLogin" placeholder="Usuário">
+    <input type="password" id="senhaLogin" placeholder="Senha">
 
-  <button id="btnEntrar">✨ Entrar</button>
+    <button type="button" id="btnLimparDados">
+      🧹 LIMPAR DADOS
+    </button>
 
-  <button type="button" id="btnAtualizarLogin" onclick="window.location.reload()">
-  🔄 ATUALIZAR
-  </button>
-  
+    <button id="btnEntrar">✨ Entrar</button>
+    <button type="button" id="btnAtualizarLogin" onclick="window.location.reload()">
+      🔄 ATUALIZAR
+    </button>
+
     <hr>
     <p>Não tem conta? <a href="#" id="linkIrParaCadastro">Criar Conta</a></p>
   </div>
@@ -930,8 +933,8 @@
   <div id="telaCadastro" class="card-autenticacao" style="display: none;">
     <h1>📝 Criar Conta</h1>
 
-  <input type="text" id="novoUsuario" placeholder="Escolha um Usuário">
-  <input type="password" id="novaSenha" placeholder="Escolha uma Senha"> 
+    <input type="text" id="novoUsuario" placeholder="Escolha um Usuário">
+    <input type="password" id="novaSenha" placeholder="Escolha uma Senha">
 
     <button id="btnCadastrar">✨ Cadastrar</button>
     <hr>
@@ -943,7 +946,7 @@
 
   <div id="popupConquista"></div>
 
-  <div id="appPromptKeeper" style="display:block !important; border:4px solid red;"></div>
+  <div id="appPromptKeeper">
 
     <div class="container">
 
@@ -1147,120 +1150,143 @@
     }
 
     function abrirBancoFotos() {
-  return new Promise((resolve, reject) => {
-    const pedido = indexedDB.open("PromptKeeperFotos", 1);
+      return new Promise((resolve, reject) => {
+        const pedido = indexedDB.open("PromptKeeperFotos", 1);
 
-    pedido.onupgradeneeded = function () {
-      const banco = pedido.result;
+        pedido.onupgradeneeded = function () {
+          const banco = pedido.result;
 
-      if (!banco.objectStoreNames.contains("fotos")) {
-        banco.createObjectStore("fotos", {
-          keyPath: "usuario"
+          if (!banco.objectStoreNames.contains("fotos")) {
+            banco.createObjectStore("fotos", {
+              keyPath: "usuario"
+            });
+          }
+        };
+
+        pedido.onsuccess = () => resolve(pedido.result);
+        pedido.onerror = () => reject(pedido.error);
+      });
+    }
+
+    async function salvarFotoNoBanco(usuario, imagem) {
+      const banco = await abrirBancoFotos();
+
+      return new Promise((resolve, reject) => {
+        const transacao = banco.transaction("fotos", "readwrite");
+
+        transacao.objectStore("fotos").put({
+          usuario: usuario.trim().toLowerCase(),
+          imagem: imagem
         });
-      }
-    };
 
-    pedido.onsuccess = () => resolve(pedido.result);
-    pedido.onerror = () => reject(pedido.error);
-  });
-}
+        transacao.oncomplete = () => resolve(true);
+        transacao.onerror = () => reject(transacao.error);
+      });
+    }
 
-async function salvarFotoNoBanco(usuario, imagem) {
-  const banco = await abrirBancoFotos();
+    async function buscarFotoNoBanco(usuario) {
+      const banco = await abrirBancoFotos();
 
-  return new Promise((resolve, reject) => {
-    const transacao = banco.transaction("fotos", "readwrite");
+      return new Promise((resolve, reject) => {
+        const transacao = banco.transaction("fotos", "readonly");
 
-    transacao.objectStore("fotos").put({
-      usuario: usuario.trim().toLowerCase(),
-      imagem: imagem
-    });
+        const pedido = transacao.objectStore("fotos").get(
+          usuario.trim().toLowerCase()
+        );
 
-    transacao.oncomplete = () => resolve(true);
-    transacao.onerror = () => reject(transacao.error);
-  });
-}
-
-async function buscarFotoNoBanco(usuario) {
-  const banco = await abrirBancoFotos();
-
-  return new Promise((resolve, reject) => {
-    const transacao = banco.transaction("fotos", "readonly");
-
-    const pedido = transacao.objectStore("fotos").get(
-      usuario.trim().toLowerCase()
-    );
-
-    pedido.onsuccess = () => resolve(pedido.result?.imagem || null);
-    pedido.onerror = () => reject(pedido.error);
-  });
-}
+        pedido.onsuccess = () => resolve(pedido.result?.imagem || null);
+        pedido.onerror = () => reject(pedido.error);
+      });
+    }
 
     function chaveUsuario(nome, dado) {
       const identificador = encodeURIComponent(
-      nome.trim().toLowerCase()
-    );
+        nome.trim().toLowerCase()
+      );
 
-    return `promptkeeper_${identificador}_${dado}`;
-  }
-
-  function migrarDadosMaria() {
-    const dados = [
-    "prompts",
-    "cargoUsuario",
-    "fraseUsuario",
-    "conquistas",
-    "conquistasMostradas"
-  ];
-
-  const marcador = "promptkeeper_migracao_maria_v1";
-
-  if (localStorage.getItem(marcador)) return;
-
-  dados.forEach(dado => {
-    const original = localStorage.getItem(dado);
-    const destino = chaveUsuario("Maria", dado);
-
-    if (
-      original !== null &&
-      localStorage.getItem(destino) === null
-    ) {
-      localStorage.setItem(destino, original);
+      return `promptkeeper_${identificador}_${dado}`;
     }
-  });
 
-  localStorage.setItem(marcador, "true");
-}
+    function migrarDadosMaria() {
+      const dados = [
+        "prompts",
+        "cargoUsuario",
+        "fraseUsuario",
+        "conquistas",
+        "conquistasMostradas",
+        "fotoPerfil"
+      ];
+
+      const marcador = "promptkeeper_migracao_maria_v1";
+
+      if (localStorage.getItem(marcador)) return;
+
+      dados.forEach(dado => {
+        const original = localStorage.getItem(dado);
+        const destino = chaveUsuario("Maria", dado);
+
+        if (
+          original !== null &&
+          localStorage.getItem(destino) === null
+        ) {
+          localStorage.setItem(destino, original);
+        }
+      });
+
+      localStorage.setItem(marcador, "true");
+    }
 
     migrarDadosMaria();
 
-  function carregarPromptsUsuario() {
-    const nome = localStorage.getItem("nomeUsuario");
+    // 📸 Protege a foto antiga da Maria
+    const fotoMariaAntiga =
+      localStorage.getItem("fotoPerfil");
 
-  if (!nome) {
-    prompts = [];
-    return;
-  }
+    const chaveFotoMaria =
+      chaveUsuario("Maria", "fotoPerfil");
 
-  const chave = chaveUsuario(nome, "prompts");
+    if (
+      fotoMariaAntiga &&
+      !localStorage.getItem(chaveFotoMaria)
+    ) {
+      try {
+        localStorage.setItem(
+          chaveFotoMaria,
+          fotoMariaAntiga
+        );
+      } catch (erro) {
+        console.warn(
+          "Foto antiga não copiada: armazenamento cheio."
+        );
+      }
+    }
+    function carregarPromptsUsuario() {
+      const nome = localStorage.getItem("nomeUsuario");
 
-  prompts = JSON.parse(
-    localStorage.getItem(chave) || "[]"
-  );
-}
+      if (!nome) {
+        prompts = [];
+        return;
+      }
 
-  function salvarPromptsUsuario() {
-  const nome = localStorage.getItem("nomeUsuario");
+      const chave = chaveUsuario(nome, "prompts");
 
-  if (!nome) return;
+      prompts = JSON.parse(
+        localStorage.getItem(chave) || "[]"
+      );
+    }
 
-  const chave = chaveUsuario(nome, "prompts");
+    function salvarPromptsUsuario() {
+      const nome = localStorage.getItem("nomeUsuario");
 
-  localStorage.setItem(
-    chave,
-    JSON.stringify(prompts)
-  );
-}
+      if (!nome) return;
+
+      const chave = chaveUsuario(nome, "prompts");
+
+      localStorage.setItem(
+        chave,
+        JSON.stringify(prompts)
+      );
+    }
 
     function normalizarTexto(texto) {
 
@@ -1272,466 +1298,462 @@ async function buscarFotoNoBanco(usuario) {
     }
 
 
-function mostrarPrompts() {
-  const nomeUsuario = localStorage.getItem("nomeUsuario");
+    function mostrarPrompts() {
+      const nomeUsuario = localStorage.getItem("nomeUsuario");
 
-  if (nomeUsuario) {
-    document.getElementById("avatarUsuario").innerHTML =
-      nomeUsuario.charAt(0).toUpperCase();
+      if (nomeUsuario) {
+        document.getElementById("avatarUsuario").innerHTML =
+          nomeUsuario.charAt(0).toUpperCase();
 
-    document.getElementById("nomePerfil").innerHTML =
-      "👋 Olá, <strong>" + nomeUsuario + "</strong>";
-  }
+        document.getElementById("nomePerfil").innerHTML =
+          "👋 Olá, <strong>" + nomeUsuario + "</strong>";
+      }
 
-  const fotoSalva = localStorage.getItem("fotoPerfil");
+      if (nomeUsuario) {
 
-  if (fotoSalva) {
-    document.getElementById("avatarUsuario").innerHTML =
-      `<img src="${fotoSalva}">`;
-  }
+        const chaveFoto =
+          chaveUsuario(nomeUsuario, "fotoPerfil");
 
+        const fotoSalva =
+          localStorage.getItem(chaveFoto);
 
-    const cargoUsuario =
-
-      localStorage.getItem(
-        "cargoUsuario"
-      );
-
-    if (cargoUsuario) {
-
+        if (fotoSalva) {
+          document.getElementById("avatarUsuario").innerHTML =
+            `<img src="${fotoSalva}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+        }
+      }
+      const cargoUsuario = nomeUsuario
+        ? localStorage.getItem(
+          chaveUsuario(nomeUsuario, "cargoUsuario")
+        )
+        : null;
       document.getElementById(
         "cargoPerfil"
-      ).innerHTML =
+      ).innerHTML = cargoUsuario
+          ? "💼 " + cargoUsuario
+          : "";
 
-        "💼 " +
-        cargoUsuario;
-    }
+      let nivel = "";
+      let emojiNivel = "";
 
-    let nivel = "";
-    let emojiNivel = "";
+      if (prompts.length >= 100) {
 
-    if (prompts.length >= 100) {
+        nivel = "Mestre dos Prompts";
+        emojiNivel = "🏆";
 
-      nivel = "Mestre dos Prompts";
-      emojiNivel = "🏆";
+      } else if (prompts.length >= 60) {
 
-    } else if (prompts.length >= 60) {
+        nivel = "Especialista";
+        emojiNivel = "👑";
 
-      nivel = "Especialista";
-      emojiNivel = "👑";
+      } else if (prompts.length >= 30) {
 
-    } else if (prompts.length >= 30) {
+        nivel = "Criador de Prompts";
+        emojiNivel = "💡";
 
-      nivel = "Criador de Prompts";
-      emojiNivel = "💡";
+      } else if (prompts.length >= 10) {
 
-    } else if (prompts.length >= 10) {
+        nivel = "Aprendiz IA";
+        emojiNivel = "🚀";
 
-      nivel = "Aprendiz IA";
-      emojiNivel = "🚀";
+      } else {
 
-    } else {
+        nivel = "Iniciante";
+        emojiNivel = "🌱";
+      }
 
-      nivel = "Iniciante";
-      emojiNivel = "🌱";
-    }
-
-    document.getElementById(
-      "nivelUsuario"
-    ).innerHTML =
-
-      emojiNivel +
-      " <strong>Nível:</strong> " +
-      nivel;
-
-    const fraseUsuario =
-
-      localStorage.getItem(
-        "fraseUsuario"
-      );
-
-    if (fraseUsuario) {
-
-      document.getElementById(
-        "frasePerfil"
-      ).innerHTML =
-
-        "✨ " +
-        fraseUsuario;
-    }
-    const busca =
-      normalizarTexto(
-        document.getElementById("filtro").value
-      );
-    const filtro = document.getElementById("filtro").value.toLowerCase();
-    const lista = document.getElementById("lista");
-
-    lista.innerHTML = "";
-
-    let encontrouResultado = false;
-
-
-    const contador = document.getElementById("contador");
-
-    const total = prompts.length;
-
-    // 🏆 SISTEMA DE NÍVEL XP
-
-    const nivelUsuario =
       document.getElementById(
         "nivelUsuario"
-      );
+      ).innerHTML =
 
-    let nivelAtual =
-      "🌱 Iniciante";
+        emojiNivel +
+        " <strong>Nível:</strong> " +
+        nivel;
 
-    let metaNivel = 10;
-    let inicioNivel = 0;
+      const fraseUsuario = nomeUsuario
+        ? localStorage.getItem(
+          chaveUsuario(nomeUsuario, "fraseUsuario")
+        )
+        : null;
+      document.getElementById(
+        "frasePerfil"
+      ).innerHTML = fraseUsuario
+          ? "✨ " + fraseUsuario
+          : "";
 
-    if (total >= 10) {
-      nivelAtual =
-        "🚀 Explorador";
-      metaNivel = 25;
-      inicioNivel = 10;
-    }
+      const busca =
+        normalizarTexto(
+          document.getElementById("filtro").value
+        );
+      const filtro = document.getElementById("filtro").value.toLowerCase();
+      const lista = document.getElementById("lista");
 
-    if (total >= 25) {
-      nivelAtual =
-        "🧠 Criador";
-      metaNivel = 50;
-      inicioNivel = 25;
-    }
+      lista.innerHTML = "";
 
-    if (total >= 50) {
-      nivelAtual =
-        "🔥 Especialista";
-      metaNivel = 100;
-      inicioNivel = 50;
-    }
+      let encontrouResultado = false;
 
-    if (total >= 100) {
-      nivelAtual =
-        "🏆 Mestre dos Prompts";
-      metaNivel = 200;
-      inicioNivel = 100;
-    }
 
-    if (total >= 200) {
-      nivelAtual =
-        "👑 Lenda dos Prompts";
-      metaNivel = total;
-      inicioNivel = total;
-    }
+      const contador = document.getElementById("contador");
 
-    nivelUsuario.innerHTML =
-      nivelAtual;
+      const total = prompts.length;
 
-    let porcentagemXP = 0;
+      // 🏆 SISTEMA DE NÍVEL XP
 
-    if (total < 10) {
-      porcentagemXP =
-        (total / 10) * 100;
-    }
+      const nivelUsuario =
+        document.getElementById(
+          "nivelUsuario"
+        );
 
-    else if (total < 25) {
-      porcentagemXP =
-        (total / 25) * 100;
-    }
+      let nivelAtual =
+        "🌱 Iniciante";
 
-    else if (total < 50) {
-      porcentagemXP =
-        (total / 50) * 100;
-    }
+      let metaNivel = 10;
+      let inicioNivel = 0;
 
-    else if (total < 100) {
-      porcentagemXP =
-        (total / 100) * 100;
-    }
+      if (total >= 10) {
+        nivelAtual =
+          "🚀 Explorador";
+        metaNivel = 25;
+        inicioNivel = 10;
+      }
 
-    else {
-      porcentagemXP = 100;
-    }
+      if (total >= 25) {
+        nivelAtual =
+          "🧠 Criador";
+        metaNivel = 50;
+        inicioNivel = 25;
+      }
 
-    document.getElementById(
-      "barraXP"
-    ).style.width =
-      porcentagemXP + "%";
+      if (total >= 50) {
+        nivelAtual =
+          "🔥 Especialista";
+        metaNivel = 100;
+        inicioNivel = 50;
+      }
 
-    document.getElementById(
-      "textoXP"
-    ).innerHTML =
-      "📈 " +
-      total +
-      " prompts criados";
+      if (total >= 100) {
+        nivelAtual =
+          "🏆 Mestre dos Prompts";
+        metaNivel = 200;
+        inicioNivel = 100;
+      }
 
-    let badgesHTML = `
+      if (total >= 200) {
+        nivelAtual =
+          "👑 Lenda dos Prompts";
+        metaNivel = total;
+        inicioNivel = total;
+      }
+
+      nivelUsuario.innerHTML =
+        nivelAtual;
+
+      let porcentagemXP = 0;
+
+      if (total < 10) {
+        porcentagemXP =
+          (total / 10) * 100;
+      }
+
+      else if (total < 25) {
+        porcentagemXP =
+          (total / 25) * 100;
+      }
+
+      else if (total < 50) {
+        porcentagemXP =
+          (total / 50) * 100;
+      }
+
+      else if (total < 100) {
+        porcentagemXP =
+          (total / 100) * 100;
+      }
+
+      else {
+        porcentagemXP = 100;
+      }
+
+      document.getElementById(
+        "barraXP"
+      ).style.width =
+        porcentagemXP + "%";
+
+      document.getElementById(
+        "textoXP"
+      ).innerHTML =
+        "📈 " +
+        total +
+        " prompts criados";
+
+      let badgesHTML = `
 <div class="badge badgeDesbloqueada">
   🌱 Iniciante
 </div>
 `;
 
-    if (total >= 10) {
+      if (total >= 10) {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badge badgeDesbloqueada">
     🚀 Explorador
   </div>
   `;
 
-    } else {
+      } else {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badgeBloqueada">
     🔒 🚀 Explorador
     (${10 - total} faltam)
   </div>
   `;
-    }
+      }
 
-    if (total >= 25) {
+      if (total >= 25) {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badge">
     🧠 Criador
   </div>
   `;
 
-    } else {
+      } else {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badgeBloqueada">
     🔒 🧠 Criador
     (${25 - total} faltam)
   </div>
   `;
-    }
+      }
 
-    if (total >= 50) {
+      if (total >= 50) {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badge">
     🔥 Especialista
   </div>
   `;
 
-    } else {
+      } else {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badgeBloqueada">
     🔒 🔥 Especialista
     (${50 - total} faltam)
   </div>
   `;
-    }
+      }
 
-    if (total >= 100) {
+      if (total >= 100) {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badge">
     🏆 Mestre IA
   </div>
   `;
 
-    } else {
+      } else {
 
-      badgesHTML += `
+        badgesHTML += `
   <div class="badgeBloqueada">
     🔒 🏆 Mestre IA
     (${100 - total} faltam)
   </div>
   `;
-    }
+      }
 
-    document.getElementById(
-      "badgesUsuario"
-    ).innerHTML =
-      badgesHTML;
+      document.getElementById(
+        "badgesUsuario"
+      ).innerHTML =
+        badgesHTML;
 
 
-    const conquistaSalva =
-      JSON.parse(
-        localStorage.getItem(
-          "conquistasMostradas"
+      const conquistaSalva =
+        JSON.parse(
+          localStorage.getItem(
+            "conquistasMostradas"
+          )
+        ) || {};
+
+      if (
+        total >= 10 &&
+        !conquistaSalva.explorador
+      ) {
+
+        mostrarPopupConquista(
+          "Explorador",
+          "🚀"
+        );
+
+        conquistaSalva.explorador =
+          true;
+      }
+
+      if (
+        total >= 25 &&
+        !conquistaSalva.criador
+      ) {
+
+        mostrarPopupConquista(
+          "Criador",
+          "🧠"
+        );
+
+        conquistaSalva.criador =
+          true;
+      }
+
+      if (
+        total >= 50 &&
+        !conquistaSalva.especialista
+      ) {
+
+        mostrarPopupConquista(
+          "Especialista",
+          "🔥"
+        );
+
+        conquistaSalva.especialista =
+          true;
+      }
+
+      if (
+        total >= 100 &&
+        !conquistaSalva.mestre
+      ) {
+
+        mostrarPopupConquista(
+          "Mestre IA",
+          "🏆"
+        );
+
+        conquistaSalva.mestre =
+          true;
+      }
+
+      localStorage.setItem(
+        "conquistasMostradas",
+        JSON.stringify(
+          conquistaSalva
         )
-      ) || {};
-
-    if (
-      total >= 10 &&
-      !conquistaSalva.explorador
-    ) {
-
-      mostrarPopupConquista(
-        "Explorador",
-        "🚀"
       );
 
-      conquistaSalva.explorador =
-        true;
-    }
+      let badges = "";
 
-    if (
-      total >= 25 &&
-      !conquistaSalva.criador
-    ) {
+      if (total >= 10) {
 
-      mostrarPopupConquista(
-        "Criador",
-        "🧠"
-      );
+        badges +=
+          "<span class='badge'>" +
+          "🚀 Explorador" +
+          "</span>";
+      }
 
-      conquistaSalva.criador =
-        true;
-    }
+      if (total >= 30) {
 
-    if (
-      total >= 50 &&
-      !conquistaSalva.especialista
-    ) {
+        badges +=
+          "<span class='badge'>" +
+          "🧠 Criador IA" +
+          "</span>";
+      }
 
-      mostrarPopupConquista(
-        "Especialista",
-        "🔥"
-      );
+      if (total >= 50) {
 
-      conquistaSalva.especialista =
-        true;
-    }
+        badges +=
+          "<span class='badge'>" +
+          "🔥 Especialista" +
+          "</span>";
+      }
 
-    if (
-      total >= 100 &&
-      !conquistaSalva.mestre
-    ) {
+      if (total >= 100) {
 
-      mostrarPopupConquista(
-        "Mestre IA",
-        "🏆"
-      );
-
-      conquistaSalva.mestre =
-        true;
-    }
-
-    localStorage.setItem(
-      "conquistasMostradas",
-      JSON.stringify(
-        conquistaSalva
-      )
-    );
-
-    let badges = "";
-
-    if (total >= 10) {
-
-      badges +=
-        "<span class='badge'>" +
-        "🚀 Explorador" +
-        "</span>";
-    }
-
-    if (total >= 30) {
-
-      badges +=
-        "<span class='badge'>" +
-        "🧠 Criador IA" +
-        "</span>";
-    }
-
-    if (total >= 50) {
-
-      badges +=
-        "<span class='badge'>" +
-        "🔥 Especialista" +
-        "</span>";
-    }
-
-    if (total >= 100) {
-
-      badges +=
-        "<span class='badge'>" +
-        "🏆 Mestre dos Prompts" +
-        "</span>";
-    }
+        badges +=
+          "<span class='badge'>" +
+          "🏆 Mestre dos Prompts" +
+          "</span>";
+      }
 
 
-    const listaBadges = document.getElementById("listaBadges");
+      const listaBadges = document.getElementById("listaBadges");
 
-    if (listaBadges) {
-      listaBadges.innerHTML =
+      if (listaBadges) {
+        listaBadges.innerHTML =
 
-        badges ||
+          badges ||
 
-      "<span class='badgeBloqueada'>" +
-      "🔒 Sem badges ainda" +
-      "</span>";
-    }
+          "<span class='badgeBloqueada'>" +
+          "🔒 Sem badges ainda" +
+          "</span>";
+      }
 
 
-    // ===== BARRA DE CONQUISTAS =====
+      // ===== BARRA DE CONQUISTAS =====
 
-    let totalBadges = 5;
-    let badgesDesbloqueadas = 0;
+      let totalBadges = 5;
+      let badgesDesbloqueadas = 0;
 
-    if (total >= 1)
-      badgesDesbloqueadas++;
+      if (total >= 1)
+        badgesDesbloqueadas++;
 
-    if (total >= 10)
-      badgesDesbloqueadas++;
+      if (total >= 10)
+        badgesDesbloqueadas++;
 
-    if (total >= 25)
-      badgesDesbloqueadas++;
+      if (total >= 25)
+        badgesDesbloqueadas++;
 
-    if (total >= 50)
-      badgesDesbloqueadas++;
-    if (total >= 100)
-      badgesDesbloqueadas++;
+      if (total >= 50)
+        badgesDesbloqueadas++;
+      if (total >= 100)
+        badgesDesbloqueadas++;
 
-    const porcentagemBadge =
-      (badgesDesbloqueadas /
-        totalBadges) * 100;
+      const porcentagemBadge =
+        (badgesDesbloqueadas /
+          totalBadges) * 100;
 
 
 
-        
-    const meta = 50;
 
-    let progresso =
-      Math.min((total / meta) * 100, 100);
+      const meta = 50;
 
-    const barraProgresso = document.getElementById("barraProgresso");
+      let progresso =
+        Math.min((total / meta) * 100, 100);
 
-    if (barraProgresso) {
-     barraProgresso.style.width = progresso + "%";
-  }
+      const barraProgresso = document.getElementById("barraProgresso");
 
-    document.getElementById("textoProgresso")
-      .innerHTML =
-      "🚀 Você já criou " +
-      total +
-      " prompts";
+      if (barraProgresso) {
+        barraProgresso.style.width = progresso + "%";
+      }
 
-    const favoritos = prompts.filter(p => p.favorito).length;
+      document.getElementById("textoProgresso")
+        .innerHTML =
+        "🚀 Você já criou " +
+        total +
+        " prompts";
 
-    const hoje =
-      new Date().toLocaleDateString("sv-SE");
+      const favoritos = prompts.filter(p => p.favorito).length;
 
-    const criadosHoje =
-      prompts.filter(p => p.data === hoje).length;
-    const fixados = prompts.filter(p => p.fixado).length;
+      const hoje =
+        new Date().toLocaleDateString("sv-SE");
 
-    const categorias = [...new Set(prompts.map(p => p.categoria))].length;
+      const criadosHoje =
+        prompts.filter(p => p.data === hoje).length;
+      const fixados = prompts.filter(p => p.fixado).length;
 
-    const porcentagemFav =
-      total > 0
-        ? Math.round((favoritos / total) * 100)
-        : 0;
+      const categorias = [...new Set(prompts.map(p => p.categoria))].length;
 
-    const ultimoPrompt =
-      prompts.length > 0
-        ? prompts[0].titulo || "Sem título"
-        : "Nenhum";
+      const porcentagemFav =
+        total > 0
+          ? Math.round((favoritos / total) * 100)
+          : 0;
+
+      const ultimoPrompt =
+        prompts.length > 0
+          ? prompts[0].titulo || "Sem título"
+          : "Nenhum";
 
 
-    document.getElementById("dashboard").innerHTML = `
+      document.getElementById("dashboard").innerHTML = `
 
 <div class="cardDashboard"
 onclick="filtrarDashboard('todos')">
@@ -1766,516 +1788,516 @@ onclick="filtrarDashboard('hoje')">
 `;
 
 
-    prompts.sort((a, b) => {
+      prompts.sort((a, b) => {
 
-      // 📌 Fixados
-      const fixadoA = a.fixado ? 1 : 0;
-      const fixadoB = b.fixado ? 1 : 0;
+        // 📌 Fixados
+        const fixadoA = a.fixado ? 1 : 0;
+        const fixadoB = b.fixado ? 1 : 0;
 
-      if (fixadoB !== fixadoA) {
-        return fixadoB - fixadoA;
-      }
-
-      // ⭐ Favoritos
-      const favA = a.favorito ? 1 : 0;
-      const favB = b.favorito ? 1 : 0;
-
-      if (favB !== favA) {
-        return favB - favA;
-      }
-
-      // 📅 Datas
-      return new Date(b.data || 0) - new Date(a.data || 0);
-
-    });
-
-    prompts.forEach((p, index) => {
-
-      if (
-        mostrarSomenteFavoritos &&
-        !p.favorito
-      ) {
-        return;
-      }
-
-      if (
-        mostrarSomenteFixados &&
-        !p.fixado
-      ) {
-        return;
-      }
-
-
-      if (
-        categoriaSelecionada &&
-        !p.categoria
-          .toLowerCase()
-          .includes(
-            categoriaSelecionada
-          )
-      ) {
-        return;
-      }
-
-      const hoje =
-        new Date().toLocaleDateString(
-          "sv-SE"
-        );
-
-      if (
-        mostrarSomenteHoje &&
-        p.data !== hoje
-      ) {
-        return;
-      }
-
-
-      const conteudoBusca = (
-
-        p.categoria +
-
-        " " +
-
-        p.titulo +
-
-        " " +
-
-        p.texto +
-
-        " " +
-
-        (p.data || "") +
-
-        " " +
-
-        (p.colecao || "") +
-
-        " " +
-
-        (p.status || "") +
-
-        " " +
-
-        (p.favorito
-          ? "favorito favoritos estrela ⭐"
-          : "") +
-
-        " " +
-
-        (p.fixado
-          ? "fixado fixados pin 📌"
-          : "")
-
-      ).toLowerCase();
-
-      if (busca && !conteudoBusca.includes(busca)) {
-        return;
-      }
-
-
-
-      let item = document.createElement("li");
-
-      let texto = document.createElement("div");
-      let emoji = "📁";
-      let corCategoria = "#4CAF50";
-
-      if (p.categoria.toLowerCase().includes("imagem")) {
-        emoji = "🖼";
-        corCategoria = "#E91E63";
-
-      } else if (p.categoria.toLowerCase().includes("neg")) {
-        emoji = "💼";
-        corCategoria = "#FF9800";
-
-      } else if (p.categoria.toLowerCase().includes("ide")) {
-        emoji = "💡";
-        corCategoria = "#FFC107";
-
-      } else if (p.categoria.toLowerCase().includes("via")) {
-        emoji = "✈️";
-        corCategoria = "#9C27B0";
-
-      } else if (p.categoria.toLowerCase().includes("tec")) {
-        emoji = "💻";
-        corCategoria = "#2196F3";
-
-      } else if (p.categoria.toLowerCase().includes("sa")) {
-        emoji = "💚";
-        corCategoria = "#4CAF50";
-      }
-
-
-
-      let dataFormatada = "Sem data";
-
-      if (p.data) {
-        const partes = p.data.split("-");
-
-        dataFormatada =
-          partes[2] + "/" +
-          partes[1] + "/" +
-          partes[0];
-      }
-
-      texto.innerHTML =
-        "<div class='categoria' style='background:" + corCategoria + "'>" +
-
-        p.categoria
-          .split(",")
-          .map(tag =>
-            "🏷️ " + tag.trim()
-          )
-          .join(" ")
-
-        +
-
-        "</div>" +
-        "<div style='font-size:14px; color:#777; margin-bottom:8px; font-weight:bold;'>" +
-
-        "📁 " + (p.colecao || "Sem coleção") +
-
-        "</div>" +
-
-        "<div style='margin-bottom:8px; font-size:14px;'>"
-
-        +
-
-        (
-          p.status === "ideias"
-            ? "💡 Ideias"
-
-            : p.status === "teste"
-              ? "🛠️ Em teste"
-
-              : p.status === "prontos"
-                ? "✅ Prontos"
-
-                : "💡 Ideias"
-        )
-
-        +
-
-        "</div>" +
-
-        "<div class='tituloPrompt'>" +
-
-        p.titulo +
-
-        "</div>" +
-
-        "<div class='textoPrompt' style='display:none'>" +
-
-        p.texto +
-
-        "</div>" +
-
-        "<div class='dataPrompt'>📅 " + dataFormatada + "</div>";
-
-      let botaoFixar = document.createElement("button");
-
-      botaoFixar.innerHTML = p.fixado ? "📌" : "📍";
-
-      botaoFixar.style.backgroundColor = "#795548";
-      botaoFixar.style.color = "white";
-      botaoFixar.style.fontWeight = "bold";
-
-      botaoFixar.onclick = function () {
-
-      prompts[index].fixado = !prompts[index].fixado;
-
-      salvarPromptsUsuario();
-
-        const rascunho =
-      localStorage.getItem("rascunhoPrompt");
-
-        if (rascunho) {
-
-          document.getElementById("contadorCaracteres")
-            .innerHTML =
-            rascunho.length + " caracteres";
-
-          document.getElementById("prompt").value =
-            rascunho;
+        if (fixadoB !== fixadoA) {
+          return fixadoB - fixadoA;
         }
-        mostrarPrompts();
 
-      };
+        // ⭐ Favoritos
+        const favA = a.favorito ? 1 : 0;
+        const favB = b.favorito ? 1 : 0;
 
-
-      let botaoFav = document.createElement("button");
-
-      botaoFav.textContent = p.favorito ? "⭐" : "☆";
-
-      botaoFav.style.backgroundColor =
-        p.favorito ? "#FFD54F" : "#BA68C8";
-
-      botaoFav.style.color =
-        p.favorito ? "#333" : "white";
-
-      botaoFav.style.fontWeight = "bold";
-
-      botaoFav.onclick = function () {
-        prompts[index].favorito = !prompts[index].favorito;
-
-      salvarPromptsUsuario();
-        mostrarPrompts();
-
-      };
-
-      let botao = document.createElement("button");
-
-      botao.innerHTML = "🗑️ Excluir";
-
-
-      botao.style.backgroundColor = "#f44336";
-      botao.style.color = "white";
-
-      botaoFav.onclick = function () {
-        prompts[index].favorito = !prompts[index].favorito;
-
-      salvarPromptsUsuario();
-        mostrarPrompts();
-      };
-
-
-      botao.onclick = function () {
-        item.classList.add("removendo");
-
-        setTimeout(() => {
-          prompts.splice(index, 1);
-          salvarPromptsUsuario();
-          mostrarPrompts();
-        }, 400);
-      };
-
-      let botaoSubir = document.createElement("button");
-
-      botaoSubir.innerHTML = "⬆️";
-
-      botaoSubir.style.backgroundColor = "#607D8B";
-      botaoSubir.style.color = "white";
-
-      botaoSubir.onclick = function () {
-
-        if (index > 0) {
-
-          [prompts[index], prompts[index - 1]] =
-            [prompts[index - 1], prompts[index]];
-
-          salvarPromptsUsuario();
-          mostrarPrompts();
+        if (favB !== favA) {
+          return favB - favA;
         }
-      };
 
-      let botaoDescer = document.createElement("button");
+        // 📅 Datas
+        return new Date(b.data || 0) - new Date(a.data || 0);
 
-      botaoDescer.innerHTML = "⬇️";
+      });
 
-      botaoDescer.style.backgroundColor = "#607D8B";
-      botaoDescer.style.color = "white";
+      prompts.forEach((p, index) => {
 
-      botaoDescer.onclick = function () {
-
-        if (index < prompts.length - 1) {
-
-          [prompts[index], prompts[index + 1]] =
-            [prompts[index + 1], prompts[index]];
-
-          salvarPromptsUsuario();
-          mostrarPrompts();
-        }
-      };
-
-      let botaoExpandir = document.createElement("button");
-
-      botaoExpandir.innerHTML = "▼ Mostrar";
-
-      botaoExpandir.style.backgroundColor = "#607D8B";
-      botaoExpandir.style.color = "white";
-
-      botaoExpandir.onclick = function () {
-
-        const textoPrompt =
-          item.querySelector(".textoPrompt");
-
-        if (textoPrompt.style.display === "none") {
-
-          textoPrompt.style.display = "block";
-
-          botaoExpandir.innerHTML = "▲ Ocultar";
-
-        } else {
-
-          textoPrompt.style.display = "none";
-
-          botaoExpandir.innerHTML = "▼ Mostrar";
-        }
-      };
-
-      let botaoOuvir = document.createElement("button");
-
-      botaoOuvir.innerHTML = "🔊 Ouvir";
-
-      botaoOuvir.style.backgroundColor = "#009688";
-      botaoOuvir.style.color = "white";
-
-      botaoOuvir.onclick = function () {
-
-        falarTexto(p.texto);
-
-      };
-
-      let botaoFoco = document.createElement("button");
-
-      botaoFoco.innerHTML = "🎯 Foco";
-
-      botaoFoco.style.backgroundColor = "#3F51B5";
-      botaoFoco.style.color = "white";
-
-      botaoFoco.onclick = function () {
-
-        abrirFoco(p.texto);
-
-      };
-      let botaoCopiar = document.createElement("button");
-
-      botaoCopiar.textContent = "📋 Copiar";
-
-      botaoCopiar.onclick = function () {
-        navigator.clipboard.writeText(p.texto);
-
-        mostrarToast("📋 Prompt copiado!");
-
-      };
-
-      let botaoDuplicar = document.createElement("button");
-
-      botaoDuplicar.innerHTML = "📋 Duplicar";
-
-      botaoDuplicar.style.backgroundColor = "#00BCD4";
-      botaoDuplicar.style.color = "white";
-
-      botaoDuplicar.onclick = function () {
-
-        let copia = {
-          ...p,
-          titulo: p.titulo + " (Cópia)"
-        };
-
-        prompts.unshift(copia);
-
-        salvarPromptsUsuario();
-        mostrarPrompts();
-
-        mostrarToast("📋 Prompt duplicado!");
-      };
-
-      let botaoHistorico =
-        document.createElement("button");
-
-      botaoHistorico.innerHTML = "🕘 Histórico";
-
-      botaoHistorico.style.backgroundColor =
-        "#607D8B";
-
-      botaoHistorico.style.color = "white";
-
-      botaoHistorico.onclick = function () {
-
-        let historico =
-          prompts[index].historico || [];
-
-        if (historico.length === 0) {
-
-          mostrarToast("Sem histórico 😄");
+        if (
+          mostrarSomenteFavoritos &&
+          !p.favorito
+        ) {
           return;
         }
 
-        let textoHistorico = "";
-
-        historico.forEach((h, i) => {
-
-          textoHistorico +=
-
-            "VERSÃO " + (i + 1) + "\n\n" +
-
-            h.texto +
-
-            "\n\n📅 " +
-
-            h.dataEdicao +
-
-            "\n\n-------------------\n\n";
-        });
-
-        alert(textoHistorico);
-      };
-      let botaoEditar = document.createElement("button");
-      botaoEditar.innerHTML = "✏️ Editar";
-
-      botaoEditar.style.backgroundColor = "#2196F3";
-
-      botaoEditar.style.color = "white";
-
-      botaoEditar.onclick = function () {
-        document.getElementById("categoria").value = p.categoria;
-        document.getElementById("titulo").value = p.titulo;
-        document.getElementById("prompt").value = p.texto;
-        document.getElementById("dataPrompt").value = p.data || "";
+        if (
+          mostrarSomenteFixados &&
+          !p.fixado
+        ) {
+          return;
+        }
 
 
-        window.scrollTo({
-          top: 0,
-          behavior: "smooth"
-        });
+        if (
+          categoriaSelecionada &&
+          !p.categoria
+            .toLowerCase()
+            .includes(
+              categoriaSelecionada
+            )
+        ) {
+          return;
+        }
 
-        editandoIndex = index;
-      };
+        const hoje =
+          new Date().toLocaleDateString(
+            "sv-SE"
+          );
 
-      let botoesDiv = document.createElement("div");
-      botoesDiv.className = "botoes";
-
-      botoesDiv.appendChild(botaoFixar);
-
-      botoesDiv.appendChild(botaoFav);
-
-      botoesDiv.appendChild(botaoSubir);
-      botoesDiv.appendChild(botaoDescer);
-
-      botoesDiv.appendChild(botaoExpandir);
-
-      botoesDiv.appendChild(botaoOuvir);
-
-      botoesDiv.appendChild(botaoFoco);
-
-      botoesDiv.appendChild(botaoCopiar);
-
-      botoesDiv.appendChild(botaoDuplicar);
-
-      botoesDiv.appendChild(botaoHistorico);
-
-      botoesDiv.appendChild(botaoEditar);
-
-      botoesDiv.appendChild(botao);
+        if (
+          mostrarSomenteHoje &&
+          p.data !== hoje
+        ) {
+          return;
+        }
 
 
+        const conteudoBusca = (
 
-      item.appendChild(texto);
-      item.appendChild(botoesDiv);
+          p.categoria +
 
-      lista.appendChild(item);
+          " " +
 
-      encontrouResultado = true;
+          p.titulo +
 
-    });
+          " " +
 
-    if (
-      !encontrouResultado &&
-      busca
-    ) {
+          p.texto +
 
-      lista.innerHTML = `
+          " " +
+
+          (p.data || "") +
+
+          " " +
+
+          (p.colecao || "") +
+
+          " " +
+
+          (p.status || "") +
+
+          " " +
+
+          (p.favorito
+            ? "favorito favoritos estrela ⭐"
+            : "") +
+
+          " " +
+
+          (p.fixado
+            ? "fixado fixados pin 📌"
+            : "")
+
+        ).toLowerCase();
+
+        if (busca && !conteudoBusca.includes(busca)) {
+          return;
+        }
+
+
+
+        let item = document.createElement("li");
+
+        let texto = document.createElement("div");
+        let emoji = "📁";
+        let corCategoria = "#4CAF50";
+
+        if (p.categoria.toLowerCase().includes("imagem")) {
+          emoji = "🖼";
+          corCategoria = "#E91E63";
+
+        } else if (p.categoria.toLowerCase().includes("neg")) {
+          emoji = "💼";
+          corCategoria = "#FF9800";
+
+        } else if (p.categoria.toLowerCase().includes("ide")) {
+          emoji = "💡";
+          corCategoria = "#FFC107";
+
+        } else if (p.categoria.toLowerCase().includes("via")) {
+          emoji = "✈️";
+          corCategoria = "#9C27B0";
+
+        } else if (p.categoria.toLowerCase().includes("tec")) {
+          emoji = "💻";
+          corCategoria = "#2196F3";
+
+        } else if (p.categoria.toLowerCase().includes("sa")) {
+          emoji = "💚";
+          corCategoria = "#4CAF50";
+        }
+
+
+
+        let dataFormatada = "Sem data";
+
+        if (p.data) {
+          const partes = p.data.split("-");
+
+          dataFormatada =
+            partes[2] + "/" +
+            partes[1] + "/" +
+            partes[0];
+        }
+
+        texto.innerHTML =
+          "<div class='categoria' style='background:" + corCategoria + "'>" +
+
+          p.categoria
+            .split(",")
+            .map(tag =>
+              "🏷️ " + tag.trim()
+            )
+            .join(" ")
+
+          +
+
+          "</div>" +
+          "<div style='font-size:14px; color:#777; margin-bottom:8px; font-weight:bold;'>" +
+
+          "📁 " + (p.colecao || "Sem coleção") +
+
+          "</div>" +
+
+          "<div style='margin-bottom:8px; font-size:14px;'>"
+
+          +
+
+          (
+            p.status === "ideias"
+              ? "💡 Ideias"
+
+              : p.status === "teste"
+                ? "🛠️ Em teste"
+
+                : p.status === "prontos"
+                  ? "✅ Prontos"
+
+                  : "💡 Ideias"
+          )
+
+          +
+
+          "</div>" +
+
+          "<div class='tituloPrompt'>" +
+
+          p.titulo +
+
+          "</div>" +
+
+          "<div class='textoPrompt' style='display:none'>" +
+
+          p.texto +
+
+          "</div>" +
+
+          "<div class='dataPrompt'>📅 " + dataFormatada + "</div>";
+
+        let botaoFixar = document.createElement("button");
+
+        botaoFixar.innerHTML = p.fixado ? "📌" : "📍";
+
+        botaoFixar.style.backgroundColor = "#795548";
+        botaoFixar.style.color = "white";
+        botaoFixar.style.fontWeight = "bold";
+
+        botaoFixar.onclick = function () {
+
+          prompts[index].fixado = !prompts[index].fixado;
+
+          salvarPromptsUsuario();
+
+          const rascunho =
+            localStorage.getItem("rascunhoPrompt");
+
+          if (rascunho) {
+
+            document.getElementById("contadorCaracteres")
+              .innerHTML =
+              rascunho.length + " caracteres";
+
+            document.getElementById("prompt").value =
+              rascunho;
+          }
+          mostrarPrompts();
+
+        };
+
+
+        let botaoFav = document.createElement("button");
+
+        botaoFav.textContent = p.favorito ? "⭐" : "☆";
+
+        botaoFav.style.backgroundColor =
+          p.favorito ? "#FFD54F" : "#BA68C8";
+
+        botaoFav.style.color =
+          p.favorito ? "#333" : "white";
+
+        botaoFav.style.fontWeight = "bold";
+
+        botaoFav.onclick = function () {
+          prompts[index].favorito = !prompts[index].favorito;
+
+          salvarPromptsUsuario();
+          mostrarPrompts();
+
+        };
+
+        let botao = document.createElement("button");
+
+        botao.innerHTML = "🗑️ Excluir";
+
+
+        botao.style.backgroundColor = "#f44336";
+        botao.style.color = "white";
+
+        botaoFav.onclick = function () {
+          prompts[index].favorito = !prompts[index].favorito;
+
+          salvarPromptsUsuario();
+          mostrarPrompts();
+        };
+
+
+        botao.onclick = function () {
+          item.classList.add("removendo");
+
+          setTimeout(() => {
+            prompts.splice(index, 1);
+            salvarPromptsUsuario();
+            mostrarPrompts();
+          }, 400);
+        };
+
+        let botaoSubir = document.createElement("button");
+
+        botaoSubir.innerHTML = "⬆️";
+
+        botaoSubir.style.backgroundColor = "#607D8B";
+        botaoSubir.style.color = "white";
+
+        botaoSubir.onclick = function () {
+
+          if (index > 0) {
+
+            [prompts[index], prompts[index - 1]] =
+              [prompts[index - 1], prompts[index]];
+
+            salvarPromptsUsuario();
+            mostrarPrompts();
+          }
+        };
+
+        let botaoDescer = document.createElement("button");
+
+        botaoDescer.innerHTML = "⬇️";
+
+        botaoDescer.style.backgroundColor = "#607D8B";
+        botaoDescer.style.color = "white";
+
+        botaoDescer.onclick = function () {
+
+          if (index < prompts.length - 1) {
+
+            [prompts[index], prompts[index + 1]] =
+              [prompts[index + 1], prompts[index]];
+
+            salvarPromptsUsuario();
+            mostrarPrompts();
+          }
+        };
+
+        let botaoExpandir = document.createElement("button");
+
+        botaoExpandir.innerHTML = "▼ Mostrar";
+
+        botaoExpandir.style.backgroundColor = "#607D8B";
+        botaoExpandir.style.color = "white";
+
+        botaoExpandir.onclick = function () {
+
+          const textoPrompt =
+            item.querySelector(".textoPrompt");
+
+          if (textoPrompt.style.display === "none") {
+
+            textoPrompt.style.display = "block";
+
+            botaoExpandir.innerHTML = "▲ Ocultar";
+
+          } else {
+
+            textoPrompt.style.display = "none";
+
+            botaoExpandir.innerHTML = "▼ Mostrar";
+          }
+        };
+
+        let botaoOuvir = document.createElement("button");
+
+        botaoOuvir.innerHTML = "🔊 Ouvir";
+
+        botaoOuvir.style.backgroundColor = "#009688";
+        botaoOuvir.style.color = "white";
+
+        botaoOuvir.onclick = function () {
+
+          falarTexto(p.texto);
+
+        };
+
+        let botaoFoco = document.createElement("button");
+
+        botaoFoco.innerHTML = "🎯 Foco";
+
+        botaoFoco.style.backgroundColor = "#3F51B5";
+        botaoFoco.style.color = "white";
+
+        botaoFoco.onclick = function () {
+
+          abrirFoco(p.texto);
+
+        };
+        let botaoCopiar = document.createElement("button");
+
+        botaoCopiar.textContent = "📋 Copiar";
+
+        botaoCopiar.onclick = function () {
+          navigator.clipboard.writeText(p.texto);
+
+          mostrarToast("📋 Prompt copiado!");
+
+        };
+
+        let botaoDuplicar = document.createElement("button");
+
+        botaoDuplicar.innerHTML = "📋 Duplicar";
+
+        botaoDuplicar.style.backgroundColor = "#00BCD4";
+        botaoDuplicar.style.color = "white";
+
+        botaoDuplicar.onclick = function () {
+
+          let copia = {
+            ...p,
+            titulo: p.titulo + " (Cópia)"
+          };
+
+          prompts.unshift(copia);
+
+          salvarPromptsUsuario();
+          mostrarPrompts();
+
+          mostrarToast("📋 Prompt duplicado!");
+        };
+
+        let botaoHistorico =
+          document.createElement("button");
+
+        botaoHistorico.innerHTML = "🕘 Histórico";
+
+        botaoHistorico.style.backgroundColor =
+          "#607D8B";
+
+        botaoHistorico.style.color = "white";
+
+        botaoHistorico.onclick = function () {
+
+          let historico =
+            prompts[index].historico || [];
+
+          if (historico.length === 0) {
+
+            mostrarToast("Sem histórico 😄");
+            return;
+          }
+
+          let textoHistorico = "";
+
+          historico.forEach((h, i) => {
+
+            textoHistorico +=
+
+              "VERSÃO " + (i + 1) + "\n\n" +
+
+              h.texto +
+
+              "\n\n📅 " +
+
+              h.dataEdicao +
+
+              "\n\n-------------------\n\n";
+          });
+
+          alert(textoHistorico);
+        };
+        let botaoEditar = document.createElement("button");
+        botaoEditar.innerHTML = "✏️ Editar";
+
+        botaoEditar.style.backgroundColor = "#2196F3";
+
+        botaoEditar.style.color = "white";
+
+        botaoEditar.onclick = function () {
+          document.getElementById("categoria").value = p.categoria;
+          document.getElementById("titulo").value = p.titulo;
+          document.getElementById("prompt").value = p.texto;
+          document.getElementById("dataPrompt").value = p.data || "";
+
+
+          window.scrollTo({
+            top: 0,
+            behavior: "smooth"
+          });
+
+          editandoIndex = index;
+        };
+
+        let botoesDiv = document.createElement("div");
+        botoesDiv.className = "botoes";
+
+        botoesDiv.appendChild(botaoFixar);
+
+        botoesDiv.appendChild(botaoFav);
+
+        botoesDiv.appendChild(botaoSubir);
+        botoesDiv.appendChild(botaoDescer);
+
+        botoesDiv.appendChild(botaoExpandir);
+
+        botoesDiv.appendChild(botaoOuvir);
+
+        botoesDiv.appendChild(botaoFoco);
+
+        botoesDiv.appendChild(botaoCopiar);
+
+        botoesDiv.appendChild(botaoDuplicar);
+
+        botoesDiv.appendChild(botaoHistorico);
+
+        botoesDiv.appendChild(botaoEditar);
+
+        botoesDiv.appendChild(botao);
+
+
+
+        item.appendChild(texto);
+        item.appendChild(botoesDiv);
+
+        lista.appendChild(item);
+
+        encontrouResultado = true;
+
+      });
+
+      if (
+        !encontrouResultado &&
+        busca
+      ) {
+
+        lista.innerHTML = `
 
   <li style="
     text-align:center;
@@ -2295,8 +2317,8 @@ onclick="filtrarDashboard('hoje')">
   </li>
   `;
 
+      }
     }
-  }
 
 
     function melhorarPrompt() {
@@ -2402,15 +2424,15 @@ onclick="filtrarDashboard('hoje')">
         editandoIndex = null;
       } else {
         prompts.push({
-        categoria,
-        colecao,
-        status,
-        titulo,
-        texto,
-        favorito: false,
-        fixado: false,
-        data: data
-      });
+          categoria,
+          colecao,
+          status,
+          titulo,
+          texto,
+          favorito: false,
+          fixado: false,
+          data: data
+        });
 
       }
 
@@ -2822,99 +2844,101 @@ onclick="filtrarDashboard('hoje')">
     }
 
     function criarConta() {
-  const usuario = document.getElementById("novoUsuario").value.trim();
-  const senha = document.getElementById("novaSenha").value;
+      const usuario = document.getElementById("novoUsuario").value.trim();
+      const senha = document.getElementById("novaSenha").value;
 
-  if (!usuario || !senha) {
-    alert("Preencha usuário e senha 😄");
-    return;
-  }
+      if (!usuario || !senha) {
+        alert("Preencha usuário e senha 😄");
+        return;
+      }
 
-  // Lê a lista de contas já existente
-  const contas = JSON.parse(
-    localStorage.getItem("contasPromptKeeper") || "[]"
-  );
+      // Lê a lista de contas já existente
+      const contas = JSON.parse(
+        localStorage.getItem("contasPromptKeeper") || "[]"
+      );
 
-  // Impede cadastrar o mesmo usuário novamente
-  const jaExiste = contas.some(
-    conta => conta.usuario.toLowerCase() === usuario.toLowerCase()
-  );
+      // Impede cadastrar o mesmo usuário novamente
+      const jaExiste = contas.some(
+        conta => conta.usuario.toLowerCase() === usuario.toLowerCase()
+      );
 
-  if (jaExiste) {
-    alert("Esse usuário já está cadastrado!");
-    return;
-  }
+      if (jaExiste) {
+        alert("Esse usuário já está cadastrado!");
+        return;
+      }
 
-  // Acrescenta a nova conta sem apagar as anteriores
-  contas.push({ usuario, senha });
+      // Acrescenta a nova conta sem apagar as anteriores
+      contas.push({ usuario, senha });
 
-  localStorage.setItem(
-    "contasPromptKeeper",
-    JSON.stringify(contas)
-  );
+      localStorage.setItem(
+        "contasPromptKeeper",
+        JSON.stringify(contas)
+      );
 
-  alert("✅ Conta criada com sucesso!");
-}
-
-
-function fazerLogin() {
-  const usuario = document.getElementById("usuarioLogin").value.trim();
-  const senha = document.getElementById("senhaLogin").value;
-
-  // Lê todas as contas cadastradas
-  const contas = JSON.parse(
-    localStorage.getItem("contasPromptKeeper") || "[]"
-  );
-
-  // Procura o usuário e confere a senha
-  const contaSalva = contas.find(
-    conta =>
-      conta.usuario.toLowerCase() === usuario.toLowerCase() &&
-      conta.senha === senha
-  );
-
-  if (!contaSalva) {
-    alert("❌ Usuário ou senha incorretos");
-    return;
-  }
-
-  localStorage.setItem("usuarioLogado", "true");
-  localStorage.setItem("nomeUsuario", contaSalva.usuario);
-
-  carregarPromptsUsuario();
-  const chaveCargo = chaveUsuario(contaSalva.usuario, "cargoUsuario");
-
-if (!localStorage.getItem(chaveCargo)) {
-  const cargo = prompt("💼 Qual seu cargo?");
-  if (cargo) {
-    localStorage.setItem(chaveCargo, cargo);
-  }
-}
-
-const chaveFrase = chaveUsuario(contaSalva.usuario, "fraseUsuario");
-
-if (!localStorage.getItem(chaveFrase)) {
-  const frase = prompt("✨ Sua frase pessoal:");
-  if (frase) {
-    localStorage.setItem(chaveFrase, frase);
-  }
-}
-  alert("🚀 Login realizado!");
-
-  const nomePerfil = document.getElementById("nomePerfil");
-
-  if (nomePerfil) {
-    nomePerfil.textContent = "👋 Olá, " + contaSalva.usuario;
-  }
-
-  mostrarPrompts();
-
-  setTimeout(() => {
-    mostrarPrompts();
-  }, 100);
+      alert("✅ Conta criada com sucesso!");
+    }
 
 
-      } 
+    function fazerLogin() {
+      const usuario = document.getElementById("usuarioLogin").value.trim();
+      const senha = document.getElementById("senhaLogin").value;
+
+      // Lê todas as contas cadastradas
+      const contas = JSON.parse(
+        localStorage.getItem("contasPromptKeeper") || "[]"
+      );
+
+      // Procura o usuário e confere a senha
+      const contaSalva = contas.find(
+        conta =>
+          conta.usuario.toLowerCase() === usuario.toLowerCase() &&
+          conta.senha === senha
+      );
+
+      if (!contaSalva) {
+        alert("❌ Usuário ou senha incorretos");
+        return;
+      }
+
+      localStorage.setItem("usuarioLogado", "true");
+      localStorage.setItem("nomeUsuario", contaSalva.usuario);
+
+      carregarPromptsUsuario();
+      const chaveCargo = chaveUsuario(contaSalva.usuario, "cargoUsuario");
+
+      if (!localStorage.getItem(chaveCargo)) {
+        const cargo = prompt("💼 Qual seu cargo?");
+        if (cargo) {
+          localStorage.setItem(chaveCargo, cargo);
+        }
+      }
+
+      const chaveFrase = chaveUsuario(contaSalva.usuario, "fraseUsuario");
+
+      if (!localStorage.getItem(chaveFrase)) {
+        const frase = prompt("✨ Sua frase pessoal:");
+        if (frase) {
+          localStorage.setItem(chaveFrase, frase);
+        }
+      }
+      verificarLogin();
+
+      alert("🚀 Login realizado!");
+
+      const nomePerfil = document.getElementById("nomePerfil");
+
+      if (nomePerfil) {
+        nomePerfil.textContent = "👋 Olá, " + contaSalva.usuario;
+      }
+
+      mostrarPrompts();
+
+      setTimeout(() => {
+        mostrarPrompts();
+      }, 100);
+
+
+    }
 
     function verificarLogin() {
 
@@ -2935,6 +2959,10 @@ if (!localStorage.getItem(chaveFrase)) {
           "appPromptKeeper"
         ).style.display = "block";
 
+        document.getElementById(
+          "perfilBox"
+        ).style.display = "flex";
+
         mostrarPrompts();
 
       } else {
@@ -2945,6 +2973,10 @@ if (!localStorage.getItem(chaveFrase)) {
 
         document.getElementById(
           "appPromptKeeper"
+        ).style.display = "none";
+
+        document.getElementById(
+          "perfilBox"
         ).style.display = "none";
       }
     }
@@ -2972,38 +3004,153 @@ if (!localStorage.getItem(chaveFrase)) {
       );
     }
 
+    function limparDadosPerfil() {
+
+      const campoUsuario =
+        document.getElementById("usuarioLogin");
+
+      const campoSenha =
+        document.getElementById("senhaLogin");
+
+      const nome = campoUsuario.value.trim();
+
+      if (!nome) {
+        alert("Digite o usuário que deseja limpar.");
+        return;
+      }
+
+      const contas = JSON.parse(
+        localStorage.getItem("contasPromptKeeper") || "[]"
+      );
+
+      const contaExiste = contas.some(
+        conta => conta.usuario.toLowerCase() === nome.toLowerCase()
+      );
+
+      if (!contaExiste) {
+        alert("Conta não encontrada.");
+        return;
+      }
+
+      const confirmar = confirm(
+        "Deseja limpar a foto, o cargo e a frase deste usuário? Os prompts, XP, conquistas e senha serão preservados."
+      );
+
+      if (!confirmar) return;
+
+      localStorage.removeItem(
+        chaveUsuario(nome, "fotoPerfil")
+      );
+
+      localStorage.removeItem(
+        chaveUsuario(nome, "cargoUsuario")
+      );
+
+      localStorage.removeItem(
+        chaveUsuario(nome, "fraseUsuario")
+      );
+
+      campoUsuario.value = "";
+      campoSenha.value = "";
+
+      alert("Dados do perfil limpos com sucesso!");
+    }
+
+
     function carregarFotoPerfil(event) {
 
-      const arquivo =
-        event.target.files[0];
+      const arquivo = event.target.files[0];
 
       if (!arquivo) return;
 
-      const leitor =
-        new FileReader();
+      const leitor = new FileReader();
 
       leitor.onload = function (e) {
 
-        const imagem =
-          e.target.result;
+        const imagemOriginal = new Image();
 
-        localStorage.setItem(
-          "fotoPerfil",
-          imagem
-        );
+        imagemOriginal.onload = function () {
 
-        document.getElementById(
-          "avatarUsuario"
-        ).innerHTML =
+          const limite = 900;
 
-          "<img src='" +
-          imagem +
-          "' style='width:100%;height:100%;object-fit:cover;border-radius:50%;'>";
+          const proporcao = Math.min(
+            1,
+            limite / Math.max(
+              imagemOriginal.width,
+              imagemOriginal.height
+            )
+          );
+
+          const canvas = document.createElement("canvas");
+
+          canvas.width = Math.round(
+            imagemOriginal.width * proporcao
+          );
+
+          canvas.height = Math.round(
+            imagemOriginal.height * proporcao
+          );
+
+          const contexto = canvas.getContext("2d");
+
+          contexto.drawImage(
+            imagemOriginal,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
+
+          const imagemReduzida = canvas.toDataURL(
+            "image/jpeg",
+            0.75
+          );
+
+          const nomeUsuario =
+            localStorage.getItem("nomeUsuario");
+
+          if (!nomeUsuario) return;
+
+          try {
+
+            localStorage.setItem(
+              chaveUsuario(nomeUsuario, "fotoPerfil"),
+              imagemReduzida
+            );
+
+            document.getElementById(
+              "avatarUsuario"
+            ).innerHTML =
+              "<img src='" +
+              imagemReduzida +
+              "' style='width:100%;height:100%;object-fit:cover;border-radius:50%;'>";
+
+            alert("Foto carregada com sucesso! ❤️");
+
+          } catch (erro) {
+
+            alert(
+              "Não foi possível salvar a foto. O armazenamento ainda está cheio."
+            );
+
+          }
+
+        };
+
+        imagemOriginal.onerror = function () {
+          alert("Não foi possível abrir esta imagem.");
+        };
+
+        imagemOriginal.src = e.target.result;
+
       };
-
 
       leitor.readAsDataURL(arquivo);
     }
+
+    document.getElementById("avatarUsuario").onclick = function () {
+      document.getElementById("fotoPerfil").click();
+    };
 
     function filtrarDashboard(tipo) {
 
@@ -3121,11 +3268,13 @@ if (!localStorage.getItem(chaveFrase)) {
 
       if (!novoCargo) return;
 
+      const nomeAtual =
+        localStorage.getItem("nomeUsuario");
+
       localStorage.setItem(
-        "cargoUsuario",
+        chaveUsuario(nomeAtual, "cargoUsuario"),
         novoCargo
       );
-
       document.getElementById(
         "cargoPerfil"
       ).innerHTML =
@@ -3147,11 +3296,13 @@ if (!localStorage.getItem(chaveFrase)) {
 
       if (!novaFrase) return;
 
+      const nomeAtual =
+        localStorage.getItem("nomeUsuario");
+
       localStorage.setItem(
-        "fraseUsuario",
+        chaveUsuario(nomeAtual, "fraseUsuario"),
         novaFrase
       );
-
       document.getElementById(
         "frasePerfil"
       ).innerHTML =
@@ -3165,7 +3316,7 @@ if (!localStorage.getItem(chaveFrase)) {
     }
 
 
-  <!-- Escreva a tag de fechamento para garantir que o script anterior terminou -->
+    <!-- Escreva a tag de fechamento para garantir que o script anterior terminou -->
   </script>
 
   <!-- O seu bloco Modo Foco continua aqui normalmente -->
@@ -3192,39 +3343,39 @@ if (!localStorage.getItem(chaveFrase)) {
   cursor: pointer;
   font-weight: bold;
 ">
-  ⬇️ Final
-</button>
-<script>
-  function atualizarBotaoRolagem() {
-    const botao = document.getElementById("botaoRolagem");
+    ⬇️ Final
+  </button>
+  <script>
+    function atualizarBotaoRolagem() {
+      const botao = document.getElementById("botaoRolagem");
 
-    const estaNoFinal =
-      window.innerHeight + window.scrollY >=
-      document.documentElement.scrollHeight - 50;
+      const estaNoFinal =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 50;
 
-    botao.innerHTML = estaNoFinal
-      ? "⬆️ Topo"
-      : "⬇️ Final";
-  }
+      botao.innerHTML = estaNoFinal
+        ? "⬆️ Topo"
+        : "⬇️ Final";
+    }
 
-  function alternarRolagem() {
-    const estaNoFinal =
-      window.innerHeight + window.scrollY >=
-      document.documentElement.scrollHeight - 50;
+    function alternarRolagem() {
+      const estaNoFinal =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 50;
 
-    window.scrollTo({
-      top: estaNoFinal
-        ? 0
-        : document.documentElement.scrollHeight,
-      behavior: "smooth"
-    });
-  }
+      window.scrollTo({
+        top: estaNoFinal
+          ? 0
+          : document.documentElement.scrollHeight,
+        behavior: "smooth"
+      });
+    }
 
-  window.addEventListener("scroll", atualizarBotaoRolagem);
-  window.addEventListener("load", atualizarBotaoRolagem);
+    window.addEventListener("scroll", atualizarBotaoRolagem);
+    window.addEventListener("load", atualizarBotaoRolagem);
 
-  atualizarBotaoRolagem();
-</script>
+    atualizarBotaoRolagem();
+  </script>
 
   <!-- 👇 AQUI ESTÁ O SEGREDO: Abrir uma NOVA tag script para o código funcionar -->
 
@@ -3236,6 +3387,7 @@ if (!localStorage.getItem(chaveFrase)) {
       const irParaLogin = document.getElementById('linkIrParaLogin');
       const botaoEntrar = document.getElementById('btnEntrar');
       const botaoCadastrar = document.getElementById('btnCadastrar');
+      const botaoLimparDados = document.getElementById('btnLimparDados');
 
       // 🟢 Ação: Ir para a tela de Cadastro
       if (irParaCadastro && loginCard && cadastroCard) {
@@ -3260,16 +3412,19 @@ if (!localStorage.getItem(chaveFrase)) {
         botaoEntrar.onclick = fazerLogin;
       }
       if (botaoCadastrar) {
-       botaoCadastrar.onclick = criarConta;
+        botaoCadastrar.onclick = criarConta;
+      }
+      if (botaoLimparDados) {
+        botaoLimparDados.onclick = limparDadosPerfil;
       }
     });
   </script>
 
-    <script>
+  <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
         navigator.serviceWorker.register("./service-worker.js")
-        
+
           .then(function () {
             console.log("Service Worker registrado!");
           })
@@ -3283,6 +3438,3 @@ if (!localStorage.getItem(chaveFrase)) {
 </body>
 
 </html>
-
-
-
