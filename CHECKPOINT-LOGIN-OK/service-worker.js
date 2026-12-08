@@ -1,8 +1,12 @@
-const CACHE_NAME = "promptkeeper-v6";
+
+const CACHE_NAME = "promptkeeper-v7";
+
 const ARQUIVOS = [
   "./",
   "./index.html",
-  "./manifest.json"
+  "./manifest.json",
+  "./promptkeeper-192.png",
+  "./promptkeeper-512.png"
 ];
 
 self.addEventListener("install", function (event) {
