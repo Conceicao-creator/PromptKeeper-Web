@@ -1,4 +1,6 @@
-# 🚀 PromptKeeper — Versão 1.0.1
+# 📒 PromptKeeper — Versão 1.0.1
+
+![Logo do PromptKeeper](CHECKPOINT-LOGIN-OK/promptkeeper-512.png)
 
 ## 🧠 Gerenciador inteligente de prompts
 
@@ -90,6 +92,7 @@ A **Versão 1.0 Oficial** representa uma etapa importante dessa evolução.
 
 - Correção da atualização imediata da lista de prompts após o salvamento.
 - Novo prompt passa a aparecer imediatamente, sem necessidade de atualizar a página.
+- Atualização da identidade visual, com novo ícone do PromptKeeper.
 
 ---
 
@@ -105,9 +108,7 @@ Projeto desenvolvido como iniciativa de estudo, aprendizagem e desenvolvimento d
 
 PromptKeeper — Versão 1.0.1
 
-**Versão:** 1.0.1
-**Status:** Correção de atualização imediata da lista de prompts
+**Versão:** 1.0.1  
+**Status:** Correção de atualização imediata da lista de prompts e atualização da identidade visual.
 
 Projeto em evolução contínua.
-
-
